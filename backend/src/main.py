@@ -143,6 +143,11 @@ _BTYPE_MAP = {
 }
 
 
+
+def _fir_taps(order: int) -> int:
+    n = order + 1
+    return n if n % 2 == 1 else n + 1   # always odd (Type I)
+
 def _norm(hz: float, nyq: float, lo: float = 1e-4, hi: float = 0.9999) -> float:
     return float(np.clip(hz / nyq, lo, hi))
 
@@ -153,7 +158,7 @@ def design_one(filter_structure: str, filter_type: str, order: int,
 
     if filter_structure == "FIR":
         pass_zero = btype in ("low", "bandstop")
-        b = signal.firwin(order + 1, cutoff_norm, pass_zero=pass_zero)
+        b = signal.firwin(_fir_taps(order), cutoff_norm, pass_zero=pass_zero)
         return ("fir", b)
 
     out = "sos" if output_format == "sos" else "ba"
@@ -199,6 +204,10 @@ def band_h(band: Band, req: ChainRequest, w_plot: np.ndarray) -> np.ndarray:
     else:
         b, a = coeffs
         _, h = signal.freqz(b, a, worN=w_plot, fs=req.fs)
+
+
+    if band.gain_db != 0.0:
+        h = h * (10 ** (band.gain_db / 20.0))
 
     return h
 
@@ -247,7 +256,7 @@ def _design_band_zpk(band: Band, req: ChainRequest):
 
     if is_fir:
         pass_zero = bt in ("low", "bandstop")
-        b = signal.firwin(req.order + 1, cut_n, pass_zero=pass_zero)
+        b = signal.firwin(_fir_taps(req.order), cut_n, pass_zero=pass_zero)
         if band.gain_db != 0.0:
             b = b * (10 ** (band.gain_db / 20.0))
         return None, None, None, b, np.array([1.0])

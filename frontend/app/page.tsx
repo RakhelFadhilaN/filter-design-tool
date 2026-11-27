@@ -126,6 +126,8 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function FilterDesigner() {
   const [mode, setMode] = useState<Mode>("cascade");
+  const [fs, setFs] = useState(44100);
+  const [fsText, setFsText] = useState("44100");
   const [outputFormat, setOutputFormat] = useState<OutputFormat>("sos");
   const [stages, setStages] = useState<FilterStage[]>([defaultStage()]);
   const [numBands, setNumBands] = useState(1);
@@ -241,7 +243,7 @@ export default function FilterDesigner() {
       order: first?.order ?? 4,
       mode,
       output_format: outputFormat,
-      fs: 44100,
+      fs,
       bands: stages.map(bandToApiShape),
     };
   };
@@ -267,7 +269,7 @@ export default function FilterDesigner() {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, outputFormat, stages]);
+  }, [mode, outputFormat, stages, fs]);
 
   const downloadJson = useCallback(async () => {
     try {
@@ -345,6 +347,8 @@ export default function FilterDesigner() {
     setStages(newStages);
     setNumBands(newStages.length);
     setMode(preset.config.mode);
+    setFs(preset.config.fs ?? 44100);
+    setFsText(String(preset.config.fs ?? 44100));
     setOutputFormat(preset.config.output_format);
     setPlotUrl(null);
     setCompareMode(false);
@@ -386,7 +390,14 @@ export default function FilterDesigner() {
   const setGlobalFilterType      = (v: FilterType)      => setStages((p) => p.map((s) => ({ ...s, filter_type: v })));
   const setGlobalFilterStructure = (v: FilterStructure) => setStages((p) => p.map((s) => ({ ...s, filter_structure: v })));
   const setGlobalOrder           = (v: number)          => setStages((p) => p.map((s) => ({ ...s, order: v })));
+  
 
+  const defaultPresetName = () => {
+  const first = stages[0];
+  const type = first?.filter_structure === "FIR" ? "FIR" : first?.filter_type ?? "butter";
+  const bands = stages.map((s) => s.band_type).join("+");
+  return `${type} o${first?.order ?? 4} ${bands} ${fs / 1000}k ${mode}`;
+  };
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -432,7 +443,7 @@ export default function FilterDesigner() {
                 value={mode}
                 onChange={(v) => setMode(v as Mode)}
               />
-              <p className="text-[10px] text-gray-400 mt-1 leading-snug">
+              <p className="text-[15px] text-gray-400 mt-1 leading-snug">
                 {mode === "cascade" ? "Responses multiply" : "Responses averaged"}
               </p>
             </Section>
@@ -445,7 +456,7 @@ export default function FilterDesigner() {
                     value={globalFilterStructure}
                     onChange={(v) => setGlobalFilterStructure(v as FilterStructure)}
                   />
-                  <p className="text-[10px] text-gray-400 mt-1 leading-snug">
+                  <p className="text-[15px] text-gray-400 mt-1 leading-snug">
                     {globalFilterStructure === "IIR" ? "Infinite impulse response" : "Finite impulse response"}
                   </p>
                 </div>
@@ -462,7 +473,7 @@ export default function FilterDesigner() {
                 <SliderRow label="Filter order" min={1} max={12} step={1} value={globalOrder} onChange={setGlobalOrder} display={String(globalOrder)} />
 
                 <div>
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wide mb-1">Titik band</p>
+                  <p className="text-[15px] text-gray-500 uppercase tracking-wide mb-1">Titik band</p>
                   <div className="flex items-center gap-2">
                     <button onClick={() => handleNumBandsChange(numBands - 1)} disabled={numBands <= 1} className="w-7 h-7 border border-black text-black text-sm flex items-center justify-center hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">−</button>
                     <input
@@ -472,8 +483,29 @@ export default function FilterDesigner() {
                     />
                     <button onClick={() => handleNumBandsChange(numBands + 1)} disabled={numBands >= 16} className="w-7 h-7 border border-black text-black text-sm flex items-center justify-center hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">+</button>
                   </div>
-                  <p className="text-[10px] text-gray-400 mt-1 leading-snug">{numBands === 1 ? "1 band" : `${numBands} bands`}</p>
+                  <p className="text-[15px] text-gray-400 mt-1 leading-snug">{numBands === 1 ? "1 band" : `${numBands} bands`}</p>
                 </div>
+              </div>
+            </Section>
+
+            <Section label="Sampling">
+              <div className="space-y-1">
+                <p className="text-xs text-gray-500 uppercase tracking-wide">Sampling frequency (Hz)</p>
+                <input
+                  type="number"
+                  min={1000}
+                  step={1}
+                  value={fsText}
+                  onChange={(e) => {
+                    setFsText(e.target.value);
+                    const n = parseFloat(e.target.value);
+                    if (!isNaN(n) && n >= 1000) setFs(n);
+                  }}
+                  onBlur={() => setFsText(String(fs))}
+                  placeholder="e.g. 44100"
+                  className="w-full border border-gray-300 text-xs px-2 py-1.5 text-black outline-none focus:border-black [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <p className="text-xs text-gray-400 leading-snug">Nyquist: {fs / 2} Hz</p>
               </div>
             </Section>
 
@@ -487,7 +519,7 @@ export default function FilterDesigner() {
                 value={outputFormat}
                 onChange={(v) => setOutputFormat(v as OutputFormat)}
               />
-              <p className="text-[10px] text-gray-400 mt-1 leading-snug">
+              <p className="text-[15px] text-gray-400 mt-1 leading-snug">
                 {outputFormat === "sos" ? "Second-order sections" : "Direct b/a polynomials"}
               </p>
             </Section>
@@ -520,12 +552,12 @@ export default function FilterDesigner() {
             {plotUrl && !loading && (
               <div className="mt-2 flex items-center gap-3">
                 <button
-                  onClick={() => setSaveModalOpen(true)}
+                  onClick={() => { setSaveName(defaultPresetName()); setSaveModalOpen(true); }}
                   className="px-4 py-2 border border-black text-black text-xs font-medium hover:bg-gray-100 transition-colors"
                 >
                   Save preset
                 </button>
-                <span className="text-[10px] text-gray-400">
+                <span className="text-[15px] text-gray-400">
                   {presets.length === 0 ? "No saved presets" : `${presets.length} preset${presets.length > 1 ? "s" : ""} saved`}
                 </span>
               </div>
@@ -535,8 +567,8 @@ export default function FilterDesigner() {
             {presets.length > 0 && (
               <div className="mt-3 border-t border-gray-200 pt-3">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wide">Saved presets</p>
-                  <button onClick={fetchPresets} className="text-[10px] text-gray-400 hover:text-black transition-colors">↻ refresh</button>
+                  <p className="text-[15px] text-gray-500 uppercase tracking-wide">Saved presets</p>
+                  <button onClick={fetchPresets} className="text-[15px] text-gray-400 hover:text-black transition-colors">↻ refresh</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {presets.map((p) => (
@@ -588,11 +620,12 @@ function SaveModal({ name, desc, saving, onName, onDesc, onSave, onClose }: {
         </div>
         <div className="p-4 space-y-3">
           <div className="space-y-1">
-            <p className="text-[10px] text-gray-500 uppercase tracking-wide">Name *</p>
+            <p className="text-[15px] text-gray-500 uppercase tracking-wide">Name *</p>
             <input
               type="text"
               value={name}
               onChange={(e) => onName(e.target.value)}
+              onFocus={(e) => e.target.select()}
               onKeyDown={(e) => e.key === "Enter" && name.trim() && onSave()}
               placeholder="e.g. Low-shelf boost"
               autoFocus
@@ -600,7 +633,7 @@ function SaveModal({ name, desc, saving, onName, onDesc, onSave, onClose }: {
             />
           </div>
           <div className="space-y-1">
-            <p className="text-[10px] text-gray-500 uppercase tracking-wide">Description (optional)</p>
+            <p className="text-[15px] text-gray-500 uppercase tracking-wide">Description (optional)</p>
             <input
               type="text"
               value={desc}
@@ -641,7 +674,7 @@ function PresetChip({ preset, onLoad, onDelete }: { preset: Preset; onLoad: () =
         className="px-2 py-1 text-black hover:bg-gray-100 transition-colors text-left"
       >
         <span className="font-medium">{preset.name}</span>
-        <span className="text-gray-400 ml-1.5 tabular-nums text-[10px]">{dt}</span>
+        <span className="text-gray-400 ml-1.5 tabular-nums text-[15px]">{dt}</span>
       </button>
       <button
         onClick={onDelete}
@@ -690,7 +723,7 @@ function CompareView({
       <div className="border border-black">
         <div className="px-3 py-2 border-b border-black bg-black text-white flex items-center justify-between">
           <span className="text-xs font-medium tracking-wide">Saved presets — select 2 or more to compare</span>
-          <button onClick={onRefresh} className="text-gray-300 hover:text-white text-[10px] transition-colors">↻ refresh</button>
+          <button onClick={onRefresh} className="text-gray-300 hover:text-white text-[15px] transition-colors">↻ refresh</button>
         </div>
         <div className="divide-y divide-gray-100">
           {presetsLoading && (
@@ -717,16 +750,16 @@ function CompareView({
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-black truncate">{p.name}</p>
-                    {p.description && <p className="text-[10px] text-gray-400 truncate">{p.description}</p>}
+                    {p.description && <p className="text-[15px] text-gray-400 truncate">{p.description}</p>}
                   </div>
-                  <span className="text-[10px] text-gray-400 tabular-nums shrink-0">
+                  <span className="text-[15px] text-gray-400 tabular-nums shrink-0">
                     {new Date(p.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 ml-3 shrink-0">
                   <button
                     onClick={(e) => { e.stopPropagation(); onLoad(p); }}
-                    className="text-[10px] px-2 py-1 border border-gray-300 text-gray-600 hover:border-black hover:text-black transition-colors"
+                    className="text-[15px] px-2 py-1 border border-gray-300 text-gray-600 hover:border-black hover:text-black transition-colors"
                     title="Load into editor"
                   >
                     Load
@@ -801,7 +834,7 @@ function CompareCharts({ results }: { results: SimResult[] }) {
             >
               <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: COMPARE_COLORS[i % COMPARE_COLORS.length] }} />
               <span className="text-xs font-medium text-black">{r.name}</span>
-              <span className="text-[10px] text-gray-400 ml-auto">{r.mode}</span>
+              <span className="text-[15px] text-gray-400 ml-auto">{r.mode}</span>
             </div>
             <div className="p-2 bg-gray-50">
               <FreqResponseCanvas
@@ -1056,7 +1089,7 @@ function SegmentedControl({ options, value, onChange }: { options: { label: stri
 function SelectRow({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <p className="text-[10px] text-gray-500 uppercase tracking-wide">{label}</p>
+      <p className="text-[15px] text-gray-500 uppercase tracking-wide">{label}</p>
       <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full border border-gray-300 bg-white text-xs px-2 py-1.5 text-black appearance-none">
         {children}
       </select>
@@ -1076,11 +1109,11 @@ function SliderRow({ label, min, max, step, value, onChange, display }: { label:
   return (
     <div className="space-y-0.5">
       <div className="flex justify-between items-baseline">
-        <p className="text-[10px] text-gray-500 uppercase tracking-wide">{label}</p>
+        <p className="text-[15px] text-gray-500 uppercase tracking-wide">{label}</p>
         {editing ? (
-          <input ref={inputRef} type="number" value={draft} min={min} max={max} step={step} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={onKeyDown} className="text-[10px] font-medium text-black tabular-nums bg-white border-b border-black outline-none w-20 text-right px-0.5" />
+          <input ref={inputRef} type="number" value={draft} min={min} max={max} step={step} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={onKeyDown} className="text-[15px] font-medium text-black tabular-nums bg-white border-b border-black outline-none w-20 text-right px-0.5" />
         ) : (
-          <button onClick={startEdit} title="Click to type a value" className="text-[10px] font-medium text-black tabular-nums hover:text-gray-500 hover:underline underline-offset-2 transition-colors cursor-text">{display}</button>
+          <button onClick={startEdit} title="Click to type a value" className="text-[15px] font-medium text-black tabular-nums hover:text-gray-500 hover:underline underline-offset-2 transition-colors cursor-text">{display}</button>
         )}
       </div>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-black" />
